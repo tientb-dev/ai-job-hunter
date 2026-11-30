@@ -9,11 +9,14 @@ export const PASSWORD_MIN = 10;
 const KNOWN = [
   'INVALID_CREDENTIALS',
   'REGISTRATION_FAILED',
+  'REGISTRATION_CLOSED',
   'RESET_FAILED',
   'INVALID_INPUT',
   'TOO_MANY_ATTEMPTS',
 ] as const;
-export type AuthErrorCode = (typeof KNOWN)[number] | 'NETWORK';
+/** EMAIL_UNAVAILABLE: REGISTRATION_FAILED in open mode, where no invite code can be the cause. */
+export type AuthErrorCode =
+  (typeof KNOWN)[number] | 'NETWORK' | 'EMAIL_UNAVAILABLE';
 const FALLBACK: AuthErrorCode = 'NETWORK';
 
 /** Carries a code; the UI shows the message in the current language. */
@@ -57,12 +60,27 @@ export async function fetchCurrentUser(): Promise<CurrentUser | null> {
   return (await response.json()) as CurrentUser;
 }
 
+export type RegistrationMode = 'invite_only' | 'open' | 'closed';
+
+/** Falls back to invite_only (the server default); the server enforces the real mode anyway. */
+export async function fetchRegistrationMode(): Promise<RegistrationMode> {
+  try {
+    const response = await fetch('/api/v1/auth/registration', {
+      cache: 'no-store',
+    });
+    const { mode } = (await response.json()) as { mode?: unknown };
+    return mode === 'open' || mode === 'closed' ? mode : 'invite_only';
+  } catch {
+    return 'invite_only';
+  }
+}
+
 export const login = (email: string, password: string) =>
   send('login', { email, password });
 export const register = (
   email: string,
   password: string,
-  invitationCode: string,
+  invitationCode?: string,
 ) => send('register', { email, password, invitationCode });
 export const resetPassword = (resetCode: string, password: string) =>
   send('reset-password', { resetCode, password });

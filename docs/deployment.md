@@ -36,6 +36,7 @@ Copy `.env.production.example` to `.env.production` on the server and
 | `JOB_URL_FETCH_TOPCV`            | `1` lets users import TopCV job links; default `0` (off). See [job link sources](architecture.md#job-link-sources) |
 | `JOB_URL_FETCH_VIETNAMWORKS`     | `1` lets users import VietnamWorks job links; default `0` (off)                                                    |
 | `ADMIN_EMAILS`                   | Optional comma-separated admins for `/api/v1/admin/*`; empty = no web admin. Restart to apply                      |
+| `REGISTRATION_MODE`              | `invite_only` (default), `open` (no code needed) or `closed`; other values stop the API. Restart to apply          |
 | `PUBLISH_HTTP` / `PUBLISH_HTTPS` | Optional host ports, default 80 / 443                                                                              |
 
 Fixed in `compose.prod.yaml`: `NODE_ENV=production`, the
@@ -70,6 +71,21 @@ The CLI is the fallback and the only way to create the `--local-owner` code.
 Admins named in `ADMIN_EMAILS` can do the routine invite and reset work over
 HTTPS instead (see [architecture](architecture.md#admin-mvp)). A malformed
 `ADMIN_EMAILS` stops the API at startup; remove it and restart to switch admin off.
+
+### Registration mode
+
+**Initial deployment:** leave `REGISTRATION_MODE` unset (`invite_only`). Create
+the first account with the `--local-owner` code and register every
+`ADMIN_EMAILS` account with an invite. In `open` mode an unregistered admin
+email is refused, because admin rights follow the email address.
+
+**Later mode changes:** set `REGISTRATION_MODE=open` (or `closed`, or back to
+`invite_only`) in `.env.production` and run `$C up -d --wait api`. Confirm
+`curl -s https://<host>/api/v1/auth/registration` returns the new mode. No
+build, migration or data change is involved; existing accounts and unused
+invite codes are kept, so rolling back is the same command with the old value.
+Open sign-up multiplies `AI_DAILY_USER_LIMIT` by the number of accounts, so
+`AI_DAILY_GLOBAL_LIMIT` is the real cost ceiling; set it before opening.
 
 Point the domain's DNS at the VPS and open ports 80 and 443 before the first
 start so Caddy can obtain the certificate. Keep SSH key-only and close every

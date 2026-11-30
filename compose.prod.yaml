@@ -49,6 +49,8 @@ services:
       JOB_URL_FETCH_VIETNAMWORKS: ${JOB_URL_FETCH_VIETNAMWORKS:-0}
       # Admin page access; empty disables it (the CLI keeps working).
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      # invite_only (default), open or closed; anything else stops the API.
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-invite_only}
 
   web:
     build: { context: ., target: web }

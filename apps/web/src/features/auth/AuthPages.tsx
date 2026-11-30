@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import {
   Alert,
@@ -7,6 +7,7 @@ import {
   InputAdornment,
   Link,
   Paper,
+  Skeleton,
   Stack,
   TextField,
   Typography,
@@ -14,13 +15,14 @@ import {
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   AuthRequestError,
+  fetchRegistrationMode,
   login,
   PASSWORD_MIN,
   register,
   resetPassword,
   validEmail,
 } from './auth-api';
-import type { AuthErrorCode } from './auth-api';
+import type { AuthErrorCode, RegistrationMode } from './auth-api';
 import { useI18n, type MessageKey } from '../../app/i18n';
 import { LanguageSwitcher } from '../../app/LanguageSwitcher';
 
@@ -233,6 +235,19 @@ const newPasswordFields = (t: T, label: MessageKey): Field[] => [
       v && v === all.password ? '' : t('auth.passwordMismatch'),
   },
 ];
+/** null while loading. */
+function useRegistrationMode(): RegistrationMode | null {
+  const [mode, setMode] = useState<RegistrationMode | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    void fetchRegistrationMode().then((m) => !stopped && setMode(m));
+    return () => {
+      stopped = true;
+    };
+  }, []);
+  return mode;
+}
+
 const required = (message: string) => (v: string) => (v.trim() ? '' : message);
 
 function FooterLinks({ children }: { children: ReactNode }) {
@@ -247,6 +262,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const { t } = useI18n();
   const notice = (useLocation().state as { notice?: MessageKey } | null)
     ?.notice;
+  const mode = useRegistrationMode();
   return (
     <AuthLayout title={t('auth.signIn')}>
       <AuthForm
@@ -269,12 +285,14 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
         }}
       />
       <FooterLinks>
-        <Typography variant="body2">
-          {t('auth.noAccount')}{' '}
-          <Link component={RouterLink} to="/register">
-            {t('auth.registerWithCode')}
-          </Link>
-        </Typography>
+        {mode !== 'closed' && (
+          <Typography variant="body2">
+            {t('auth.noAccount')}{' '}
+            <Link component={RouterLink} to="/register">
+              {t(mode === 'open' ? 'auth.register' : 'auth.registerWithCode')}
+            </Link>
+          </Typography>
+        )}
         <Typography variant="body2">
           <Link component={RouterLink} to="/reset-password">
             {t('auth.forgotPassword')}
@@ -291,28 +309,57 @@ export function RegisterPage({
   onSignedIn: () => Promise<void>;
 }) {
   const { t } = useI18n();
+  const mode = useRegistrationMode();
+  const open = mode === 'open';
   return (
     <AuthLayout title={t('auth.register')}>
-      <AuthForm
-        fields={[
-          emailField(t),
-          ...newPasswordFields(t, 'auth.password'),
-          {
-            name: 'invitationCode',
-            label: t('auth.invitationCode'),
-            type: 'text',
-            autoComplete: 'off',
-            helper: t('auth.invitationHelper'),
-            check: required(t('auth.enterInvitation')),
-          },
-        ]}
-        submitLabel={t('auth.register')}
-        pendingLabel={t('auth.registering')}
-        onSubmit={async ({ email, password, invitationCode }) => {
-          await register(email!, password!, invitationCode!);
-          await onSignedIn();
-        }}
-      />
+      {mode === null ? (
+        <Stack spacing={2} aria-busy="true" aria-label={t('common.loading')}>
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} variant="rounded" height={56} />
+          ))}
+          <Skeleton variant="rounded" height={42} />
+        </Stack>
+      ) : mode === 'closed' ? (
+        <Alert severity="info">{t('auth.registrationClosed')}</Alert>
+      ) : (
+        <AuthForm
+          fields={[
+            emailField(t),
+            ...newPasswordFields(t, 'auth.password'),
+            ...(open
+              ? []
+              : [
+                  {
+                    name: 'invitationCode',
+                    label: t('auth.invitationCode'),
+                    type: 'text',
+                    autoComplete: 'off',
+                    helper: t('auth.invitationHelper'),
+                    check: required(t('auth.enterInvitation')),
+                  } satisfies Field,
+                ]),
+          ]}
+          submitLabel={t('auth.register')}
+          pendingLabel={t('auth.registering')}
+          onSubmit={async ({ email, password, invitationCode }) => {
+            try {
+              await register(
+                email!,
+                password!,
+                open ? undefined : invitationCode,
+              );
+            } catch (error) {
+              throw open &&
+                error instanceof AuthRequestError &&
+                error.code === 'REGISTRATION_FAILED'
+                ? new AuthRequestError('EMAIL_UNAVAILABLE')
+                : error;
+            }
+            await onSignedIn();
+          }}
+        />
+      )}
       <FooterLinks>
         <Typography variant="body2">
           {t('auth.haveAccount')}{' '}

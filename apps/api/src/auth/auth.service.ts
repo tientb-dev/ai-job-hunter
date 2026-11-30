@@ -12,6 +12,7 @@ import {
   validPassword,
   verifyPassword,
 } from './auth.crypto.js';
+import type { RegistrationMode } from '../config/environment.js';
 
 const S = 'ai_job_hunter';
 export const SESSION_DAYS = 7;
@@ -19,6 +20,7 @@ export const SESSION_DAYS = 7;
 export type AuthErrorCode =
   | 'INVALID_INPUT'
   | 'REGISTRATION_FAILED'
+  | 'REGISTRATION_CLOSED'
   | 'INVALID_CREDENTIALS'
   | 'RESET_FAILED'
   | 'UNAUTHENTICATED'
@@ -29,6 +31,7 @@ export type AuthErrorCode =
 const STATUS: Record<AuthErrorCode, HttpStatus> = {
   INVALID_INPUT: HttpStatus.BAD_REQUEST,
   REGISTRATION_FAILED: HttpStatus.BAD_REQUEST,
+  REGISTRATION_CLOSED: HttpStatus.FORBIDDEN,
   INVALID_CREDENTIALS: HttpStatus.UNAUTHORIZED,
   RESET_FAILED: HttpStatus.BAD_REQUEST,
   UNAUTHENTICATED: HttpStatus.UNAUTHORIZED,
@@ -63,30 +66,52 @@ const text = (value: unknown): string =>
 export class AuthService {
   constructor(private readonly db: DataSource) {}
 
-  /** Redeems a one-time invite atomically; a failed account insert rolls the redemption back. */
-  async register(body: unknown): Promise<string> {
+  /**
+   * invite_only redeems a one-time invite atomically (a failed account insert
+   * rolls the redemption back); open ignores and never consumes any code.
+   * `adminEmails` cannot self-register in open mode: admin rights follow the
+   * email, so an unclaimed admin address must arrive through an invite.
+   */
+  async register(
+    body: unknown,
+    mode: RegistrationMode = 'invite_only',
+    adminEmails: ReadonlySet<string> = new Set(),
+  ): Promise<string> {
+    if (mode === 'closed') throw authError('REGISTRATION_CLOSED');
     const input = (body ?? {}) as Record<string, unknown>;
     const email = normalizeEmail(text(input.email));
     const password = text(input.password);
-    const code = normalizeCode(text(input.invitationCode));
-    if (!validEmail(email) || !validPassword(password) || !code)
+    const code =
+      mode === 'open' ? '' : normalizeCode(text(input.invitationCode));
+    if (
+      !validEmail(email) ||
+      !validPassword(password) ||
+      (!code && mode !== 'open')
+    )
       throw authError('INVALID_INPUT');
+    // Same error as a taken email: does not reveal which addresses are admins.
+    if (mode === 'open' && adminEmails.has(email))
+      throw authError('REGISTRATION_FAILED');
     // Hash before the transaction so the code row is never locked during scrypt.
     const passwordHash = await hashPassword(password);
     const userId = await this.db.transaction(async (tx) => {
-      // The row lock makes concurrent redemptions of one code serialize; only one sees "usedAt" IS NULL.
-      const [invite] = (await tx.query(
-        `UPDATE ${S}.auth_codes SET "usedAt" = now()
-          WHERE "codeHash" = $1 AND kind = 'INVITE' AND "usedAt" IS NULL AND "expiresAt" > now()
-          RETURNING "userId"`,
-        [sha256(code)],
-      )) as [{ userId: string | null }[], number];
-      if (!invite?.[0]) throw authError('REGISTRATION_FAILED');
+      let presetId: string | null = null;
+      if (mode === 'invite_only') {
+        // The row lock makes concurrent redemptions of one code serialize; only one sees "usedAt" IS NULL.
+        const [invite] = (await tx.query(
+          `UPDATE ${S}.auth_codes SET "usedAt" = now()
+            WHERE "codeHash" = $1 AND kind = 'INVITE' AND "usedAt" IS NULL AND "expiresAt" > now()
+            RETURNING "userId"`,
+          [sha256(code)],
+        )) as [{ userId: string | null }[], number];
+        if (!invite?.[0]) throw authError('REGISTRATION_FAILED');
+        presetId = invite[0].userId;
+      }
       const [user] = (await tx.query(
         `INSERT INTO ${S}.users (id, email, "passwordHash")
            VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3)
            ON CONFLICT DO NOTHING RETURNING id`,
-        [invite[0].userId, email, passwordHash],
+        [presetId, email, passwordHash],
       )) as { id: string }[];
       // Same error as a bad code: registration does not confirm which emails exist.
       if (!user) throw authError('REGISTRATION_FAILED');

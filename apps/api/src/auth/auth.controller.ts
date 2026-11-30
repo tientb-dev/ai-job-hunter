@@ -15,7 +15,12 @@ import { AuthErrors } from './auth-errors.filter.js';
 import { AuthService, authError } from './auth.service.js';
 import { sessionCookie } from './auth.http.js';
 import type { AuthRequest } from './auth.http.js';
-import { ADMIN_EMAILS, AUTH_SECURE_COOKIES } from './auth.tokens.js';
+import {
+  ADMIN_EMAILS,
+  AUTH_SECURE_COOKIES,
+  REGISTRATION_MODE,
+} from './auth.tokens.js';
+import type { RegistrationMode } from '../config/environment.js';
 
 @Controller('auth')
 @UseFilters(AuthErrors)
@@ -24,12 +29,20 @@ export class AuthController {
     private readonly auth: AuthService,
     @Inject(AUTH_SECURE_COOKIES) private readonly secure: boolean,
     @Inject(ADMIN_EMAILS) private readonly admins: ReadonlySet<string>,
+    @Inject(REGISTRATION_MODE) private readonly mode: RegistrationMode,
   ) {}
 
   private me(req: AuthRequest) {
     const user = req.authUser;
     if (!user) throw authError('UNAUTHENTICATED');
     return { email: user.email, isAdmin: this.admins.has(user.email) };
+  }
+
+  /** Public: lets the sign-up page show the right form. The server still enforces the mode. */
+  @Get('registration')
+  @Header('Cache-Control', 'no-store')
+  registration() {
+    return { mode: this.mode };
   }
 
   @Post('register')
@@ -41,7 +54,10 @@ export class AuthController {
   ) {
     res.setHeader(
       'Set-Cookie',
-      sessionCookie(await this.auth.register(body), this.secure),
+      sessionCookie(
+        await this.auth.register(body, this.mode, this.admins),
+        this.secure,
+      ),
     );
     return { ok: true };
   }

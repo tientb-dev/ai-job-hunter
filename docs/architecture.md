@@ -237,6 +237,21 @@ server checks every request.
   state until their dialog closes (never URL, storage or notifications).
   `REAUTH_FAILED` is a field error, not a sign-out.
 
+## Registration modes
+
+`REGISTRATION_MODE` (`invite_only` default, `open`, `closed`) is validated at
+startup, so a typo cannot silently open sign-up. `AuthService.register`
+enforces it: `closed` rejects with 403 `REGISTRATION_CLOSED` before hashing;
+`open` ignores any submitted code and never consumes it, and refuses
+`ADMIN_EMAILS` addresses (admin rights follow the email, so an unclaimed admin
+address must not be self-registered); `invite_only` is unchanged. Public `GET /api/v1/auth/registration` returns `{mode}` for the UI
+only. Chosen over a build-time `VITE_` flag so changing mode needs only an API
+restart, not a rebuild. Existing safeguards still apply: per-IP auth rate
+limit (in-memory, shared login/register bucket), per-account and global daily
+AI request caps, concurrency cap, and per-call output-token caps. No email
+verification or CAPTCHA yet: one client can create many accounts slowly, each
+with its own daily AI allowance, bounded only by the global cap.
+
 ## P4.1: application details
 
 The existing Opportunity owns nullable `appliedDate` (PostgreSQL date) and

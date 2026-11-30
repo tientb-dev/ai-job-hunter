@@ -58,7 +58,7 @@ function readCookie(req: IncomingMessage, name: string): string | undefined {
 }
 
 const PUBLIC =
-  /^\/api\/v1\/(?:health(?:\/|\?|$)|auth\/(?:login|register|reset-password|logout)(?:\?|$))/;
+  /^\/api\/v1\/(?:health(?:\/|\?|$)|auth\/(?:login|register|registration|reset-password|logout)(?:\?|$))/;
 // Admin code issuing is limited too (own bucket), so a stolen admin session cannot mint codes in bulk.
 const LIMITED =
   /^\/api\/v1\/(?:auth\/(?:login|register|reset-password)|admin\/(?:invites|users\/[^/?]+\/reset-code))(?:\?|$)/;
