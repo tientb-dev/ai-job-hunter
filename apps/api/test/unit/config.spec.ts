@@ -2,6 +2,7 @@ import { expect, test } from '@jest/globals';
 import { databaseOptions } from '../../src/database/database.config.js';
 import {
   adminEmails,
+  registrationMode,
   validateEnvironment,
 } from '../../src/config/environment.js';
 
@@ -117,4 +118,13 @@ test('ADMIN_EMAILS fails closed when unset and rejects malformed entries', () =>
   expect(() =>
     validateEnvironment({ ...env, ADMIN_EMAILS: 'a@example.test,nope' }),
   ).toThrow('ADMIN_EMAILS must be a comma-separated list of emails');
+});
+test('REGISTRATION_MODE defaults to invite_only and rejects anything unknown at startup', () => {
+  expect(registrationMode({})).toBe('invite_only');
+  for (const mode of ['invite_only', 'open', 'closed'])
+    expect(registrationMode({ REGISTRATION_MODE: mode })).toBe(mode);
+  for (const bad of ['', 'OPEN', 'open ', 'true', '1', 'invite-only'])
+    expect(() =>
+      validateEnvironment({ ...env, REGISTRATION_MODE: bad }),
+    ).toThrow('REGISTRATION_MODE must be invite_only, open, or closed');
 });

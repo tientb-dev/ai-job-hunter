@@ -1187,7 +1187,8 @@ test('the PDF template is saved per draft without changing content, revision or 
   const stable = (b: Buffer) =>
     b
       .toString('latin1')
-      .replace(/\/CreationDate[^\n]*/u, '')
+      // PDFKit writes the timestamp as its own string object; renders can straddle a second.
+      .replace(/\(D:\d{14}Z\)/gu, '')
       .replace(/\/ID \[[^\]]*\]/u, '');
   const saved = stable(await pdf({}));
   expect(saved).toBe(stable(await pdf({ template: 'modern' })));

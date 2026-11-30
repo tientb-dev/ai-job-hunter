@@ -9,6 +9,8 @@ import { AppModule } from '../../src/app.module.js';
 import { AuthService } from '../../src/auth/auth.service.js';
 import { configureAuth } from '../../src/auth/auth.http.js';
 import type { AuthHttpOptions } from '../../src/auth/auth.http.js';
+import { ADMIN_EMAILS, REGISTRATION_MODE } from '../../src/auth/auth.tokens.js';
+import type { RegistrationMode } from '../../src/config/environment.js';
 import { databaseOptions } from '../../src/database/database.config.js';
 import { revertThrough } from '../support/migration-revert.js';
 
@@ -21,11 +23,17 @@ let db: DataSource;
 let auth: AuthService;
 let app: INestApplication;
 let limited: INestApplication;
+let openApp: INestApplication;
+let closedApp: INestApplication;
 
-async function startApp(options: AuthHttpOptions) {
-  const module = await Test.createTestingModule({
-    imports: [AppModule],
-  }).compile();
+async function startApp(options: AuthHttpOptions, mode?: RegistrationMode) {
+  const builder = Test.createTestingModule({ imports: [AppModule] });
+  if (mode) builder.overrideProvider(REGISTRATION_MODE).useValue(mode);
+  if (mode === 'open')
+    builder
+      .overrideProvider(ADMIN_EMAILS)
+      .useValue(new Set([email('open-admin')]));
+  const module = await builder.compile();
   const instance = module.createNestApplication();
   configureAuth(instance, options);
   instance.setGlobalPrefix('api/v1');
@@ -64,10 +72,18 @@ beforeAll(async () => {
     origins: [ORIGIN],
     rateLimit: { max: 2, windowMs: 60_000 },
   });
+  const unlimited = {
+    origins: [ORIGIN],
+    rateLimit: { max: 1000, windowMs: 60_000 },
+  };
+  openApp = await startApp(unlimited, 'open');
+  closedApp = await startApp(unlimited, 'closed');
 });
 afterAll(async () => {
   await app?.close();
   await limited?.close();
+  await openApp?.close();
+  await closedApp?.close();
   if (db?.isInitialized) {
     await db.query(`DELETE FROM ${S}.users WHERE email LIKE $1`, [
       `%-${run}@example.test`,
@@ -270,4 +286,143 @@ test('login and registration are rate limited per client', async () => {
   const blocked = await attempt().expect(429);
   expect(blocked.body).toEqual({ errorCode: 'TOO_MANY_ATTEMPTS' });
   expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+});
+
+const postTo = (target: INestApplication, path: string, body: object) =>
+  request(target.getHttpServer())
+    .post(`/api/v1${path}`)
+    .set('Origin', ORIGIN)
+    .send(body);
+const unusedInvite = async (code: string) =>
+  (
+    await db.query(
+      `SELECT "usedAt" FROM ${S}.auth_codes WHERE "codeHash" = sha256($1::bytea)`,
+      [code.replace(/-/g, '')],
+    )
+  )[0]?.usedAt === null;
+
+test('the public registration endpoint reports each mode without a session', async () => {
+  expect((await get('/auth/registration').expect(200)).body).toEqual({
+    mode: 'invite_only',
+  });
+  for (const [target, mode] of [
+    [openApp, 'open'],
+    [closedApp, 'closed'],
+  ] as const)
+    expect(
+      (
+        await request(target.getHttpServer())
+          .get('/api/v1/auth/registration')
+          .expect(200)
+      ).body,
+    ).toEqual({ mode });
+});
+
+test('invite_only (default) still requires an invite code on a direct API call', async () => {
+  expect(
+    (
+      await post('/auth/register', {
+        email: email('nocode'),
+        password: PASSWORD,
+      }).expect(400)
+    ).body,
+  ).toEqual({ errorCode: 'INVALID_INPUT' });
+});
+
+test('open mode registers without a code, never consumes one, and the account can log in', async () => {
+  const res = await postTo(openApp, '/auth/register', {
+    email: email('open'),
+    password: PASSWORD,
+  }).expect(201);
+  expect(cookieOf(res)).toMatch(/^ajh_session=.+/);
+  const code = await auth.issueInvite(7);
+  await postTo(openApp, '/auth/register', {
+    email: email('open-code'),
+    password: PASSWORD,
+    invitationCode: code,
+  }).expect(201);
+  expect(await unusedInvite(code)).toBe(true);
+  // Password rules and duplicate-email handling still apply.
+  await postTo(openApp, '/auth/register', {
+    email: email('open-weak'),
+    password: 'short',
+  }).expect(400);
+  expect(
+    (
+      await postTo(openApp, '/auth/register', {
+        email: email('open'),
+        password: PASSWORD,
+      }).expect(400)
+    ).body,
+  ).toEqual({ errorCode: 'REGISTRATION_FAILED' });
+  await post('/auth/login', {
+    email: email('open'),
+    password: PASSWORD,
+  }).expect(200);
+});
+
+test('closed mode rejects every registration, keeps codes unused, and leaves login working', async () => {
+  const code = await auth.issueInvite(7);
+  expect(
+    (
+      await postTo(closedApp, '/auth/register', {
+        email: email('closed'),
+        password: PASSWORD,
+        invitationCode: code,
+      }).expect(403)
+    ).body,
+  ).toEqual({ errorCode: 'REGISTRATION_CLOSED' });
+  expect(await unusedInvite(code)).toBe(true);
+  expect(
+    await db.query(`SELECT 1 FROM ${S}.users WHERE email = $1`, [
+      email('closed'),
+    ]),
+  ).toHaveLength(0);
+  await register('pre-closed', await auth.issueInvite(7)).expect(201);
+  await postTo(closedApp, '/auth/login', {
+    email: email('pre-closed'),
+    password: PASSWORD,
+  }).expect(200);
+});
+
+test('open mode cannot claim an unregistered admin email or any elevated rights', async () => {
+  expect(
+    (
+      await postTo(openApp, '/auth/register', {
+        email: email('open-admin').toUpperCase(),
+        password: PASSWORD,
+      }).expect(400)
+    ).body,
+  ).toEqual({ errorCode: 'REGISTRATION_FAILED' });
+  expect(
+    await db.query(`SELECT 1 FROM ${S}.users WHERE email = $1`, [
+      email('open-admin'),
+    ]),
+  ).toHaveLength(0);
+  // A regular open sign-up is not an admin and cannot reach admin routes.
+  const cookie = cookieOf(
+    await postTo(openApp, '/auth/register', {
+      email: email('open-user'),
+      password: PASSWORD,
+    }).expect(201),
+  );
+  const server = openApp.getHttpServer();
+  expect(
+    (
+      await request(server)
+        .get('/api/v1/auth/me')
+        .set('Cookie', cookie)
+        .expect(200)
+    ).body,
+  ).toEqual({ email: email('open-user'), isAdmin: false });
+  await request(server)
+    .get('/api/v1/admin/invites')
+    .set('Cookie', cookie)
+    .expect(404);
+  // Codes are ignored in open mode, so admins must register before opening.
+  await postTo(openApp, '/auth/register', {
+    email: email('open-admin'),
+    password: PASSWORD,
+    invitationCode: await auth.issueInvite(7),
+  }).expect(400);
 });

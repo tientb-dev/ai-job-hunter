@@ -65,6 +65,12 @@ const vi = {
   'auth.error.INVALID_CREDENTIALS': 'Email hoặc mật khẩu không đúng.',
   'auth.error.REGISTRATION_FAILED':
     'Không thể tạo tài khoản. Mã mời có thể không hợp lệ, đã hết hạn hoặc đã được sử dụng, hoặc email này không dùng được.',
+  'auth.error.REGISTRATION_CLOSED':
+    'Hiện tạm ngừng đăng ký tài khoản mới. Bạn vẫn có thể đăng nhập nếu đã có tài khoản.',
+  'auth.error.EMAIL_UNAVAILABLE':
+    'Không thể tạo tài khoản với email này. Hãy thử đăng nhập hoặc dùng email khác.',
+  'auth.registrationClosed':
+    'Hiện tạm ngừng đăng ký tài khoản mới. Bạn vẫn có thể đăng nhập nếu đã có tài khoản.',
   'auth.error.RESET_FAILED':
     'Mã đặt lại mật khẩu không hợp lệ, đã hết hạn hoặc đã được sử dụng.',
   'auth.error.INVALID_INPUT': 'Vui lòng kiểm tra lại thông tin đã nhập.',
@@ -138,6 +144,12 @@ const en: Record<MessageKey, string> = {
   'auth.error.INVALID_CREDENTIALS': 'Email or password is incorrect.',
   'auth.error.REGISTRATION_FAILED':
     'Could not create the account. The invitation code may be invalid, expired or already used, or this email cannot be used.',
+  'auth.error.REGISTRATION_CLOSED':
+    'New account registration is temporarily unavailable. You can still sign in if you already have an account.',
+  'auth.error.EMAIL_UNAVAILABLE':
+    'Could not create an account with this email. Try signing in or use a different email.',
+  'auth.registrationClosed':
+    'New account registration is temporarily unavailable. You can still sign in if you already have an account.',
   'auth.error.RESET_FAILED':
     'The password reset code is invalid, expired or already used.',
   'auth.error.INVALID_INPUT': 'Please check the information you entered.',

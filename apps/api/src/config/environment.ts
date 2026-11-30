@@ -47,6 +47,19 @@ export function adminEmails(
   return new Set(emails);
 }
 
+export const REGISTRATION_MODES = ['invite_only', 'open', 'closed'] as const;
+export type RegistrationMode = (typeof REGISTRATION_MODES)[number];
+
+/** Unset means invite_only; any other unknown value stops startup instead of opening sign-up. */
+export function registrationMode(
+  env: NodeJS.ProcessEnv = process.env,
+): RegistrationMode {
+  const mode = env.REGISTRATION_MODE ?? 'invite_only';
+  if (!(REGISTRATION_MODES as readonly string[]).includes(mode))
+    throw new Error('REGISTRATION_MODE must be invite_only, open, or closed');
+  return mode as RegistrationMode;
+}
+
 export function validateEnvironment(env: NodeJS.ProcessEnv = process.env) {
   if (!['development', 'test', 'production'].includes(env.NODE_ENV ?? '')) {
     throw new Error('NODE_ENV must be development, test, or production');
@@ -78,6 +91,7 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env) {
       throw new Error(`${name} must be 0 or 1`);
   databaseOptions(databaseTarget(env), env);
   adminEmails(env);
+  registrationMode(env);
   return {
     port: Number(port),
     host,
