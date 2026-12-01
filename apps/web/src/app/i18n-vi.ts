@@ -3105,4 +3105,25 @@ export const VI_TEXT: Record<string, string> = {
     'CV ghi nhận việc sử dụng công nghệ. Mức độ thành thạo theo yêu cầu vẫn chưa được xác minh.',
   'Conditions are available with a current saved assessment.':
     'Các điều kiện sẽ hiển thị khi có đánh giá đã lưu còn hiệu lực.',
+  'Show pronunciation (IPA)': 'Hiện phiên âm (IPA)',
+  'Loading pronunciation dictionary…': 'Đang tải từ điển phát âm…',
+  'Pronunciation could not be loaded. You can keep practising without it.':
+    'Không tải được phiên âm. Bạn vẫn có thể tiếp tục luyện tập.',
+  'American English pronunciation from a dictionary, word by word, for reference. Words in italics have no entry.':
+    'Phát âm tiếng Anh–Mỹ theo từ điển, từng từ một, chỉ để tham khảo. Từ in nghiêng không có trong từ điển.',
+  'Pronunciation (IPA)': 'Phiên âm (IPA)',
+  'Listening speed': 'Tốc độ nghe',
+  'Listening is not available in this browser.':
+    'Trình duyệt này không hỗ trợ nghe phát âm.',
+  Listen: 'Nghe',
+  Stop: 'Dừng',
+  'No English voice is available on this device.':
+    'Thiết bị này không có giọng đọc tiếng Anh.',
+  'Audio could not be played. Try again.':
+    'Không phát được âm thanh. Hãy thử lại.',
+  Voice: 'Giọng đọc',
+  Local: 'Trên thiết bị',
+  Online: 'Trực tuyến',
+  'Online voice: your browser may send the text to its speech service to read it aloud.':
+    'Giọng trực tuyến: trình duyệt có thể gửi văn bản đến dịch vụ giọng nói của nó để đọc.',
 };

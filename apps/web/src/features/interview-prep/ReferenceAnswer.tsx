@@ -1,4 +1,5 @@
 import { tr } from '../../app/i18n';
+import { EnglishText, Listen } from './Pronunciation';
 import {
   CheckIcon,
   DeleteIcon,
@@ -459,9 +460,8 @@ export function ReferenceAnswer(props: {
                   variant="outlined"
                   sx={{ p: 2, bgcolor: 'action.hover' }}
                 >
-                  <Typography sx={pre} lang="en">
-                    {saved.answer}
-                  </Typography>
+                  <EnglishText sx={pre} text={saved.answer} />
+                  <Listen text={saved.answer} />
                 </Paper>
               ) : (
                 <Typography color="text.secondary">

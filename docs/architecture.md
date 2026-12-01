@@ -2890,3 +2890,60 @@ below it. Approved revisions show the PDF preview in the same position.
 When a saved draft is open, the draft header opens a confirmation before
 generation. The confirmation uses the existing readiness and pinned request.
 Factual detail forms stay mounted when their disclosure is collapsed.
+
+## Interview Prep pronunciation (IPA) and listening
+
+IPA:
+
+- American English IPA is derived in the browser from the CMU Pronouncing
+  Dictionary (`cmu-pronouncing-dictionary@3.0.0`, ISC) by a deterministic
+  ARPAbet→IPA converter (`features/interview-prep/pronunciation.ts`). No API,
+  prompt, database or migration change; existing questions, suggestions and
+  saved mock sessions get IPA without regeneration and at no AI cost.
+- Rejected: asking the model for IPA (roughly 2–3× output tokens per text,
+  unreliable on the local 4B model, unverifiable, and absent for stored data).
+- The dictionary is a separate lazy chunk (~3.9 MB raw, ~0.99 MB gzip), loaded
+  only when a user turns pronunciation on. The switch is off by default, shared
+  across screens and stored in `localStorage` (`ajh.interviewPronunciation`).
+- IPA appears under each English sentence as `/…/` in secondary text colour;
+  words without an entry stay as written, in italics. `splitSentences`
+  (`speech.ts`) is a small deterministic splitter (`.`/`!`/`?` plus
+  whitespace, or a line break) that skips known abbreviations, single initials
+  and lowercase continuations; it can still mis-split rare cases such as an
+  abbreviation that ends a sentence.
+- Limitations: one pronunciation per spelling, so homographs use the
+  dictionary's first entry ("read", "lead", "record"); word by word only, with
+  no connected speech, weak forms, linking or sentence stress; stress marks
+  only on words of two or more syllables. Names, most tech terms and numbers
+  have no entry and are never guessed. A short explicit list of initialisms
+  (API, HTML, CSS, HR, CV, JD, …) is spelled letter by letter; other
+  capitalised words are not.
+
+Listening (`features/interview-prep/speech.ts`):
+
+- Uses the browser's own `speechSynthesis` (no external TTS, no AI call),
+  independent of the IPA switch and without loading the dictionary.
+- Voice order: the user's saved voice (`ajh.speechVoice`, keyed by
+  `voiceURI`) if this device lists it, then Google US English, then another
+  `en-US` voice, then any English voice. Voices load asynchronously
+  (`voiceschanged`). A manual check in Windows Chrome measured Google voices
+  following `rate` (about 0.69×/1.40× for requested 0.75×/1.25×) while the
+  Microsoft voices barely changed (about 0.87–0.90×/1.00×), hence the Google
+  preference; no per-voice rate compensation is applied.
+- The voice selector lists English voices under short display labels
+  ("Microsoft David (US)", "Google UK Female"); labels are display-only, and
+  two voices with the same label show their full names. Options are tagged
+  Local or Online; with an online voice selected, a note says the browser may
+  send the text to its speech service.
+- Speaks one utterance per sentence (Chrome can cut off long utterances),
+  plays one text at a time, and stops on Stop, another Listen, a text change,
+  unmount/navigation or `pagehide`. Speed (0.75×/1×/1.25×) is stored in
+  `localStorage`; changing speed or voice during playback restarts the same
+  text, because queued utterances keep the settings they were created with.
+- Verification: automated tests use mocked speech engines. Real audio was
+  checked manually in Windows Chrome (default voice, audible speed
+  differences, mid-playback speed/voice changes, persistence, long answers,
+  stop on navigation). Edge, Firefox, Safari and mobile browsers were not
+  verified; available voices, accents and `rate` handling depend on the
+  browser and OS, and a device with no English voice shows a recoverable
+  message.
