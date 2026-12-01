@@ -1,4 +1,5 @@
 import { tr } from '../../app/i18n';
+import { Ipa, Listen, PronunciationToggle } from './Pronunciation';
 import {
   ArrowBackIcon,
   ArrowForwardIcon,
@@ -520,9 +521,14 @@ function QuestionStep({
   return (
     <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
       <Stack spacing={3}>
-        <Typography variant="h6" component="h2" lang="en">
-          {questionText}
-        </Typography>
+        <Box>
+          <Typography variant="h6" component="h2" lang="en">
+            {questionText}
+          </Typography>
+          <Ipa text={questionText} />
+          <Listen text={questionText} />
+        </Box>
+        <PronunciationToggle />
         <Recorder
           recorder={recorder}
           title={tr('Your answer')}

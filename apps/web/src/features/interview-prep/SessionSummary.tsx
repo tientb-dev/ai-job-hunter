@@ -1,4 +1,5 @@
 import { tr } from '../../app/i18n';
+import { EnglishText, Ipa, Listen, PronunciationToggle } from './Pronunciation';
 import { ArrowBackIcon, DeleteIcon, PlayIcon } from '../../components/icons';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -41,6 +42,7 @@ export function SessionSummary({
             {tr('skipped ·')} {unanswered} {tr('unanswered ·')} {withFeedback}{' '}
             {tr('with AI feedback')}
           </Typography>
+          <PronunciationToggle />
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             spacing={1}
@@ -151,6 +153,8 @@ function SummaryItem({ item, number }: { item: SessionItem; number: number }) {
         >
           {item.questionText}
         </Typography>
+        <Ipa text={item.questionText} />
+        <Listen text={item.questionText} />
         {item.answer === null ? (
           <Typography variant="body2" color="text.secondary">
             {item.skipped
@@ -176,9 +180,14 @@ function SummaryItem({ item, number }: { item: SessionItem; number: number }) {
               </Typography>
             )}
             {f.suggestion && (
-              <Typography variant="body2" lang="en">
-                <strong>{tr('Suggested wording:')}</strong> {f.suggestion}
-              </Typography>
+              <>
+                <EnglishText
+                  variant="body2"
+                  lead={<strong>{tr('Suggested wording:')} </strong>}
+                  text={f.suggestion}
+                />
+                <Listen text={f.suggestion} />
+              </>
             )}
           </Stack>
         )}

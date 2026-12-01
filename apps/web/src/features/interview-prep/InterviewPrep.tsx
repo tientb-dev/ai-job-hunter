@@ -1,5 +1,6 @@
 import { enter } from '../../app/theme';
 import { tr } from '../../app/i18n';
+import { EnglishText, Ipa, Listen, PronunciationToggle } from './Pronunciation';
 import { HOSTED } from '../../app/hosted';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -274,7 +275,8 @@ function Suggestion({
       </Box>
       <Collapse in={shown} unmountOnExit>
         <Paper variant="outlined" sx={{ p: 2, bgcolor: 'action.hover' }}>
-          <Typography>{feedback.suggestion}</Typography>
+          <EnglishText text={feedback.suggestion} />
+          <Listen text={feedback.suggestion} />
         </Paper>
       </Collapse>
     </Section>
@@ -349,6 +351,7 @@ export function Feedback({
             {feedback.followUpQuestions.map((q) => (
               <li key={q}>
                 <Typography>{q}</Typography>
+                <Ipa text={q} />
               </li>
             ))}
           </Stack>
@@ -1557,6 +1560,11 @@ export function InterviewPrep({ job }: { job?: JobPracticeMode } = {}) {
               <Typography id="practice-question" variant="h6" component="h2">
                 {question.variants[variant] ?? question.variants[0]}
               </Typography>
+              <Ipa text={question.variants[variant] ?? question.variants[0]!} />
+              <Listen
+                text={question.variants[variant] ?? question.variants[0]!}
+              />
+              <PronunciationToggle />
               {question.kind === 'general' && (
                 <Typography variant="body2" color="text.secondary">
                   {tr(
